@@ -112,7 +112,7 @@ interface QuestionAnswerCard {
 const selectedQaCard = ref<QuestionAnswerCard | null>(null)
 
 const drawAllCardsEnabled = computed(() => {
-    return localPlayerPublicState.value && localPlayerPublicState.value.points && localPlayerPublicState.value.points > 0
+    return Boolean(localPlayerPublicState.value && localPlayerPublicState.value.points && localPlayerPublicState.value.points > 0)
 })
 
 function getPlayerName(playerId: string) {
@@ -120,6 +120,11 @@ function getPlayerName(playerId: string) {
 }
 
 const status = computed(() => {
+    if (!localPlayer.value) {
+        return props.gameState.phase == CahGamePhase.SHOW_ROUND_RESULTS
+            ? Status.SHOW_ROUND_RESULTS
+            : Status.WAITING_FOR_OTHER_PLAYERS
+    }
     switch (props.gameState.phase) {
         case CahGamePhase.PLAYERS_CHOOSE_ANSWERS:
             if ((isLocalPlayerTurn.value && !props.gameSettings.voteMode) || submittedLocalPlayerAnswer.value) {
@@ -168,8 +173,8 @@ const submitEnabled = computed(() => {
         case CahGamePhase.VOTING_FOR_ANSWERS:
             return (isLocalPlayerTurn.value || props.gameSettings.voteMode) && selectedQaCard.value
         case CahGamePhase.PLAYERS_CHOOSE_ANSWERS:
-            return (!isLocalPlayerTurn.value || props.gameSettings.voteMode) && selectedAnswers.value.length == requiredAnswersCount.value &&
-                props.playerPrivateState.onHandAswersIds.length == cahPlayerCardsCount
+            return Boolean((!isLocalPlayerTurn.value || props.gameSettings.voteMode) && selectedAnswers.value.length == requiredAnswersCount.value &&
+                (props.playerPrivateState?.onHandAswersIds?.length ?? 0) == cahPlayerCardsCount)
         default:
             return false
     }
@@ -201,11 +206,14 @@ function qaCardClassStyle(qaCard: QuestionAnswerCard) {
     return {
         "hand-pointer": true,
         "red-card": true,
-        "selected-qa-card": selectedQaCard.value?.playerId == qaCard.playerId && isLocalPlayerTurn
+        "selected-qa-card": selectedQaCard.value?.playerId == qaCard.playerId && isLocalPlayerTurn.value
     }
 }
 
 function selectQACard(card: QuestionAnswerCard) {
+    if (!localPlayer.value) {
+        return
+    }
     if (props.gameSettings.voteMode) {
         if (card.playerId == localPlayer.value.userId) {
             return
@@ -316,7 +324,7 @@ function answerCardClassStyle(answerCard: AnswerCard) {
 }
 
 const playerAnswersCards = computed(() => {
-    const answerIds = props.playerPrivateState.onHandAswersIds ?
+    const answerIds = props.playerPrivateState?.onHandAswersIds ?
         props.playerPrivateState.onHandAswersIds : []
 
     return answerIds.map(id => {
@@ -347,18 +355,25 @@ function selectAnswerCard(answerCard: AnswerCard) {
 }
 
 const localPlayerPublicState = computed(() => {
-    return props.gameState.playersStates[props.localPlayerIndex]!
+    if (props.localPlayerIndex === undefined || props.localPlayerIndex === null) {
+        return undefined
+    }
+    return props.gameState.playersStates[props.localPlayerIndex]
 })
 
 const localPlayer = computed(() => {
+    if (props.localPlayerIndex === undefined || props.localPlayerIndex === null) {
+        return undefined
+    }
     return props.game.players[props.localPlayerIndex]
 })
 
 const submittedLocalPlayerAnswer = computed(() => {
-    if (!localPlayer.value) {
+    const me = localPlayer.value
+    if (!me) {
         return false
     }
-    return props.gameState.playersSlectedAswers.find(answer => answer.playerId == localPlayer.value.userId)
+    return props.gameState.playersSlectedAswers.find(answer => answer.playerId == me.userId)
 })
 
 function performAction<T extends GameAction>(action: T) {
@@ -370,7 +385,7 @@ const emit = defineEmits<{
 }>()
 
 const isLocalPlayerTurn = computed(() => {
-    return props.localPlayerIndex == props.gameState.activePlayerIndex
+    return props.localPlayerIndex !== undefined && props.localPlayerIndex === props.gameState.activePlayerIndex
 })
 
 const props = defineProps({
@@ -384,11 +399,11 @@ const props = defineProps({
     },
     playerPrivateState: {
         type: Object as PropType<CahPrivatePlayerState>,
-        required: true
+        required: false
     },
     localPlayerIndex: {
         type: Number,
-        required: true
+        required: false
     },
     gameSettings: {
         type: Object as PropType<CahGameSettings>,
